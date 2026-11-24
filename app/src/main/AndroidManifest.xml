@@ -3,5 +3,11 @@
 
     <application
         android:label="QQ MD Render"
-        android:icon="@android:drawable/ic_menu_edit" />
+        android:icon="@android:drawable/ic_menu_edit">
+
+        <meta-data android:name="xposedmodule" android:value="true" />
+        <meta-data android:name="xposeddescription" android:value="QQ 聊天 markdown 渲染" />
+        <meta-data android:name="xposedminversion" android:value="93" />
+        <meta-data android:name="xposedscope" android:value="com.tencent.mobileqq" />
+    </application>
 </manifest>
