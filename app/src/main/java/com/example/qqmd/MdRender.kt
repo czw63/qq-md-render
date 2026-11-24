@@ -43,6 +43,17 @@ object MdRender {
         return MD_RE.matcher(s).find()
     }
 
+    private val styled: MutableSet<TextView> =
+        java.util.Collections.newSetFromMap(java.util.WeakHashMap<TextView, Boolean>())
+
+    fun styleTextView(tv: TextView) {
+        try {
+            if (!styled.add(tv)) return
+            tv.setLineSpacing(0f, 1f)
+        } catch (ignored: Throwable) {
+        }
+    }
+
     fun render(tv: TextView, raw: CharSequence): CharSequence? {
         val ctx: Context = tv.context ?: return null
         val fg = tv.currentTextColor
@@ -116,6 +127,6 @@ object MdRender {
 
     private fun linkColor(fg: Int): Int {
         val lum = (Color.red(fg) * 299 + Color.green(fg) * 587 + Color.blue(fg) * 114) / 1000
-        return if (lum > 140) Color.parseColor("#1565C0") else Color.parseColor("#6CB6FF")
+        return if (lum > 140) Color.parseColor("#1565C0") else Color.parseColor("#8AB4F8")
     }
 }

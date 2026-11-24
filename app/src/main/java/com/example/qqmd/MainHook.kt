@@ -54,6 +54,7 @@ class MainHook : IXposedHookLoadPackage {
                         val styled = MdRender.render(tv, raw) ?: return
                         pending[tv] = styled
                         param.args[0] = styled
+                        MdRender.styleTextView(tv)
                     } else {
                         pending[tv] = raw
                         if (!mdtvProbed) {
@@ -85,6 +86,7 @@ class MainHook : IXposedHookLoadPackage {
                         if (!MdRender.looksLikeMarkdown(src)) return
                         val styled = MdRender.render(tv, src) ?: return
                         try {
+                            MdRender.styleTextView(tv)
                             directSetText?.invoke(tv, styled, TextView.BufferType.SPANNABLE)
                         } catch (ex: Throwable) {
                             XposedBridge.log("$TAG override failed: $ex")
