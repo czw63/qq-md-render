@@ -188,9 +188,14 @@ object MdRender {
                     j++
                 }
                 if (block.size >= 2) {
-                    val rows = block.map { cellsOf(it) }
-                    val sep = rows.getOrNull(1)
-                    val aligns = sep?.map { alignOf(it) } ?: emptyList()
+                    val rawRows = block.map { cellsOf(it) }
+                    val sepRow = if (block.size > 1 && isSepLine(block[1])) rawRows[1] else null
+                    val aligns = sepRow?.map { alignOf(it) } ?: emptyList()
+                    val rows = if (sepRow != null) {
+                        rawRows.filterIndexed { idx, _ -> idx != 1 }
+                    } else {
+                        rawRows
+                    }
                     val bmp = tableBitmap(tv, rows, aligns, fg)
                     if (bmp != null) {
                         bitmaps.add(bmp)
