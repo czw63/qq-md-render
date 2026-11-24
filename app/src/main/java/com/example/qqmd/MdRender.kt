@@ -50,7 +50,7 @@ object MdRender {
 
         val md = markwon(ctx, fg) ?: return null
         return try {
-            val spanned = md.toMarkdown(raw)
+            val spanned = md.toMarkdown(raw.toString())
             val sb = if (spanned is SpannableStringBuilder) spanned else SpannableStringBuilder(spanned)
             sb.setSpan(MdMark(), 0, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             cache.put(key, SpannableStringBuilder(sb))
