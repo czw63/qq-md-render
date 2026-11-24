@@ -13,6 +13,7 @@ import io.noties.markwon.Markwon
 import io.noties.markwon.core.MarkwonTheme
 import io.noties.markwon.ext.strikethrough.StrikethroughPlugin
 import io.noties.markwon.ext.tables.TablePlugin
+import io.noties.markwon.ext.tables.TableTheme
 import io.noties.markwon.ext.tasklist.TaskListPlugin
 import java.util.regex.Pattern
 
@@ -38,7 +39,7 @@ object MdRender {
     private var markwonFg: Int = Int.MIN_VALUE
 
     fun looksLikeMarkdown(s: CharSequence): Boolean {
-        if (s.length < 8 || s.length > 4000) return false
+        if (s.length < 8 || s.length > 8000) return false
         return MD_RE.matcher(s).find()
     }
 
@@ -62,20 +63,34 @@ object MdRender {
 
     private fun markwon(ctx: Context, fg: Int): Markwon? {
         markwon?.let { if (markwonFg == fg) return it }
+        val d = ctx.resources.displayMetrics.density
+        val px = { v: Int -> (v * d).toInt() }
+
         val built = try {
             Markwon.builder(ctx)
                 .usePlugin(object : AbstractMarkwonPlugin() {
                     override fun configureTheme(builder: MarkwonTheme.Builder) {
                         val link = linkColor(fg)
                         builder.linkColor(link)
+                            .isLinkUnderlined(true)
                             .codeTextColor(link)
-                            .codeBackgroundColor(codeBg())
+                            .codeBackgroundColor(Color.argb(0x26, 0xFF, 0xFF, 0xFF))
                             .codeBlockTextColor(fg)
-                            .codeBlockBackgroundColor(codeBg())
+                            .codeBlockBackgroundColor(Color.argb(0x22, 0xFF, 0xFF, 0xFF))
+                            .codeBlockMargin(px(6))
+                            .blockMargin(px(3))
+                            .blockQuoteColor(Color.argb(0x55, 0xFF, 0xFF, 0xFF))
+                            .blockQuoteWidth(px(3))
+                            .listItemColor(fg)
+                            .bulletWidth(px(4))
+                            .bulletListItemStrokeWidth(px(2))
+                            .thematicBreakColor(Color.argb(0x40, 0xFF, 0xFF, 0xFF))
+                            .thematicBreakHeight(px(1))
+                            .headingBreakHeight(0)
                     }
                 })
                 .usePlugin(StrikethroughPlugin.create())
-                .usePlugin(TablePlugin.create(ctx))
+                .usePlugin(TablePlugin.create(tableTheme(ctx)))
                 .usePlugin(TaskListPlugin.create(ctx))
                 .build()
         } catch (t: Throwable) {
@@ -86,10 +101,21 @@ object MdRender {
         return built
     }
 
-    private fun linkColor(fg: Int): Int {
-        val lum = (Color.red(fg) * 299 + Color.green(fg) * 587 + Color.blue(fg) * 114) / 1000
-        return if (lum > 140) Color.parseColor("#1565C0") else Color.parseColor("#64B5F6")
+    private fun tableTheme(ctx: Context): TableTheme {
+        val d = ctx.resources.displayMetrics.density
+        val px = { v: Int -> (v * d).toInt() }
+        return TableTheme.create(ctx).asBuilder()
+            .tableCellPadding(px(6))
+            .tableBorderColor(Color.argb(0x3D, 0xFF, 0xFF, 0xFF))
+            .tableBorderWidth(px(1))
+            .tableHeaderRowBackgroundColor(Color.argb(0x14, 0xFF, 0xFF, 0xFF))
+            .tableOddRowBackgroundColor(Color.TRANSPARENT)
+            .tableEvenRowBackgroundColor(Color.argb(0x0A, 0xFF, 0xFF, 0xFF))
+            .build()
     }
 
-    private fun codeBg(): Int = Color.argb(0x22, 0x80, 0x80, 0x80)
+    private fun linkColor(fg: Int): Int {
+        val lum = (Color.red(fg) * 299 + Color.green(fg) * 587 + Color.blue(fg) * 114) / 1000
+        return if (lum > 140) Color.parseColor("#1565C0") else Color.parseColor("#6CB6FF")
+    }
 }
