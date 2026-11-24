@@ -17,7 +17,6 @@ import io.noties.markwon.AbstractMarkwonPlugin
 import io.noties.markwon.Markwon
 import io.noties.markwon.core.MarkwonTheme
 import io.noties.markwon.ext.strikethrough.StrikethroughPlugin
-import io.noties.markwon.ext.tasklist.TaskListPlugin
 import java.util.regex.Pattern
 
 private val MD_RE: Pattern = Pattern.compile(
@@ -69,8 +68,9 @@ object MdRender {
         val md = markwon(ctx, fg) ?: return null
         return try {
             val prepared = prepareTables(tv, raw.toString(), fg)
+            val srcText = convertTasks(prepared.first)
             if (prepared.second.isEmpty()) {
-                val spanned = md.toMarkdown(prepared.first)
+                val spanned = md.toMarkdown(srcText)
                 val sb = if (spanned is SpannableStringBuilder) spanned else SpannableStringBuilder(spanned)
                 sb.setSpan(MdMark(), 0, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 attachCodeClick(sb)
@@ -78,7 +78,7 @@ object MdRender {
                 return sb
             }
 
-            val spanned = md.toMarkdown(prepared.first)
+            val spanned = md.toMarkdown(srcText)
             val sb = if (spanned is Spannable) spanned else SpannableStringBuilder(spanned)
             var ti = 0
             var i = 0
@@ -113,7 +113,7 @@ object MdRender {
                         val link = linkColor(fg)
                         builder.linkColor(link)
                             .isLinkUnderlined(true)
-                            .codeTextColor(link)
+                            .codeTextColor(fg)
                             .codeBackgroundColor(Color.argb(0x26, 0xFF, 0xFF, 0xFF))
                             .codeBlockTextColor(fg)
                             .codeBlockBackgroundColor(Color.argb(0x22, 0xFF, 0xFF, 0xFF))
@@ -122,7 +122,7 @@ object MdRender {
                             .blockQuoteColor(Color.argb(0x55, 0xFF, 0xFF, 0xFF))
                             .blockQuoteWidth(px(3))
                             .listItemColor(fg)
-                            .bulletWidth(px(4))
+                            .bulletWidth(px(8))
                             .bulletListItemStrokeWidth(px(2))
                             .thematicBreakColor(Color.argb(0x40, 0xFF, 0xFF, 0xFF))
                             .thematicBreakHeight(px(1))
@@ -130,7 +130,6 @@ object MdRender {
                     }
                 })
                 .usePlugin(StrikethroughPlugin.create())
-                .usePlugin(TaskListPlugin.create(ctx))
                 .build()
         } catch (t: Throwable) {
             null
@@ -143,6 +142,17 @@ object MdRender {
     private fun linkColor(fg: Int): Int {
         val lum = (Color.red(fg) * 299 + Color.green(fg) * 587 + Color.blue(fg) * 114) / 1000
         return if (lum > 140) Color.parseColor("#C62828") else Color.parseColor("#FF8A80")
+    }
+
+    private val TASK_RE = Regex("(?m)^(\\s*)[-*+]\\s+\\[(x|X| )\\]\\s+")
+
+    private fun convertTasks(src: String): String {
+        if (!src.contains("[")) return src
+        return TASK_RE.replace(src) { m ->
+            val indent = m.groupValues[1]
+            val checked = m.groupValues[2].isNotEmpty() && m.groupValues[2] != " "
+            indent + "- " + (if (checked) "\u2713  " else "\u25CB  ")
+        }
     }
 
     private fun attachCodeClick(sb: Spannable) {
