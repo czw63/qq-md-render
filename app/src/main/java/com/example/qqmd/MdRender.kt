@@ -18,7 +18,7 @@ import io.noties.markwon.ext.tasklist.TaskListPlugin
 import java.util.regex.Pattern
 
 private val MD_RE: Pattern = Pattern.compile(
-    "(\\*\\*|~~|```|\\]\\(|^#{1,6} |^\\s*[-*+]\\s|^> )",
+    "(\\*\\*|~~|```|\\]\\(|^#{1,6} |^\\s*[-*+]\\s|^> |\\|\\s*:?-{3,})",
     Pattern.MULTILINE
 )
 
@@ -62,7 +62,7 @@ object MdRender {
 
         val md = markwon(ctx, fg) ?: return null
         return try {
-            val spanned = md.toMarkdown(raw.toString())
+            val spanned = md.toMarkdown(convertTables(raw.toString()))
             val sb = if (spanned is SpannableStringBuilder) spanned else SpannableStringBuilder(spanned)
             sb.setSpan(MdMark(), 0, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             cache.put(key, SpannableStringBuilder(sb))
@@ -127,6 +127,129 @@ object MdRender {
 
     private fun linkColor(fg: Int): Int {
         val lum = (Color.red(fg) * 299 + Color.green(fg) * 587 + Color.blue(fg) * 114) / 1000
-        return if (lum > 140) Color.parseColor("#1565C0") else Color.parseColor("#8AB4F8")
+        return if (lum > 140) Color.parseColor("#C62828") else Color.parseColor("#FF8A80")
     }
+
+    private fun isTableLine(s: String): Boolean {
+        val t = s.trim()
+        if (t.isEmpty() || !t.contains("|")) return false
+        return t.startsWith("|") || t.endsWith("|") || t.count { it == '|' } >= 2
+    }
+
+    private fun isSepLine(s: String): Boolean {
+        val t = s.trim()
+        if (t.length < 3 || !t.contains("-")) return false
+        return Regex("^\\|?(\\s*:?-{2,}:?\\s*\\|)*(\\s*:?-{2,}:?\\s*)?\\|?$").matches(t)
+    }
+
+    private fun cellsOf(line: String): List<String> {
+        var t = line.trim()
+        if (t.startsWith("|")) t = t.substring(1)
+        if (t.endsWith("|")) t = t.substring(0, t.length - 1)
+        return t.split("|").map { it.trim() }
+    }
+
+    private fun alignOf(cell: String): Char {
+        val l = cell.startsWith(":")
+        val r = cell.endsWith(":")
+        return when {
+            l && r -> 'c'
+            r -> 'r'
+            else -> 'l'
+        }
+    }
+
+    private fun dispWidth(s: String): Int {
+        var w = 0
+        for (ch in s) {
+            w += if (ch.code > 0x2E80) 2 else 1
+        }
+        return w
+    }
+
+    private fun padTo(s: String, w: Int, align: Char): String {
+        val d = w - dispWidth(s)
+        if (d <= 0) return s
+        return when (align) {
+            'r' -> " ".repeat(d) + s
+            'c' -> {
+                val l = d / 2
+                " ".repeat(l) + s + " ".repeat(d - l)
+            }
+            else -> s + " ".repeat(d)
+        }
+    }
+
+    private fun convertTables(src: String): String {
+        if (!src.contains("|")) return src
+        val lines = src.split('\n')
+        if (lines.size < 2) return src
+        val out = StringBuilder()
+        var i = 0
+        while (i < lines.size) {
+            if (isTableLine(lines[i]) && i + 1 < lines.size && isSepLine(lines[i + 1])) {
+                val block = ArrayList<String>()
+                var j = i
+                while (j < lines.size && isTableLine(lines[j])) {
+                    block.add(lines[j])
+                    j++
+                }
+                if (block.size >= 2) {
+                    out.append(asciiTable(block)).append('\n')
+                    i = j
+                    continue
+                }
+            }
+            out.append(lines[i]).append('\n')
+            i++
+        }
+        return out.toString()
+    }
+
+    private fun asciiTable(block: List<String>): String {
+        val rows = block.map { cellsOf(it) }
+        val sep = rows.getOrNull(1)
+        val aligns = sep?.map { alignOf(it) } ?: emptyList()
+        val n = rows.maxOfOrNull { it.size } ?: return block.joinToString("\n")
+        val widths = IntArray(n) { 0 }
+        for (r in rows) {
+            for (idx in r.indices) {
+                widths[idx] = maxOf(widths[idx], dispWidth(r[idx]))
+            }
+        }
+
+        fun rule(left: String, mid: String, right: String): String {
+            val sb = StringBuilder(left)
+            for (idx in 0 until n) {
+                sb.append("-".repeat(widths[idx] + 2))
+                sb.append(if (idx == n - 1) right else mid)
+            }
+            return sb.toString()
+        }
+
+        fun rowLine(r: List<String>): String {
+            val sb = StringBuilder("|")
+            for (idx in 0 until n) {
+                val cell = r.getOrElse(idx) { "" }
+                sb.append(' ').append(padTo(cell, widths[idx], aligns.getOrElse(idx) { 'l' })).append(' ')
+                sb.append('|')
+            }
+            return sb.toString()
+        }
+
+        val sb = StringBuilder()
+        sb.append("```\n")
+        sb.append(rule("+", "+", "+")).append('\n')
+        for ((idx, r) in rows.withIndex()) {
+            if (idx == 1 && sep != null) {
+                sb.append(rule("+", "+", "+")).append('\n')
+                continue
+            }
+            sb.append(rowLine(r)).append('\n')
+        }
+        sb.append(rule("+", "+", "+"))
+        sb.append("\n```")
+        return sb.toString()
+    }
+
 }
