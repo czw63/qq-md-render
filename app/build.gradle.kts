@@ -8,11 +8,11 @@ android {
     compileSdk = 34
 
     defaultConfig {
-        applicationId = "io.github.czw63.qqmd"
+        applicationId = "fun.czw06.qqmd"
         minSdk = 29
         targetSdk = 34
         versionCode = 1
-        versionName = "1.1"
+        versionName = "1.2"
     }
 
     buildTypes {
