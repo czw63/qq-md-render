@@ -6,16 +6,26 @@ import de.robv.android.xposed.IXposedHookLoadPackage
 import de.robv.android.xposed.XC_MethodHook
 import de.robv.android.xposed.XposedBridge
 import de.robv.android.xposed.callbacks.XC_LoadPackage
+import java.lang.reflect.Method
 import java.util.Collections
 import java.util.WeakHashMap
 
 private const val TAG = "MD"
 private const val CLS_AIO = "com.tencent.qqnt.aio.widget.AIOMsgTextView"
+private const val CLS_MDTV = "com.tencent.android.androidbypass.MarkdownTextView"
 
 class MainHook : IXposedHookLoadPackage {
 
-    private val rendered: MutableMap<TextView, CharSequence> =
+    private val pending: MutableMap<TextView, CharSequence> =
         Collections.synchronizedMap(WeakHashMap<TextView, CharSequence>())
+
+    private val directSetText: Method? = try {
+        TextView::class.java.getDeclaredMethod(
+            "setText", CharSequence::class.java, TextView.BufferType::class.java
+        )
+    } catch (t: Throwable) {
+        null
+    }
 
     override fun handleLoadPackage(lpparam: XC_LoadPackage.LoadPackageParam) {
         if (lpparam.packageName != "com.tencent.mobileqq") return
@@ -26,7 +36,8 @@ class MainHook : IXposedHookLoadPackage {
                 override fun beforeHookedMethod(param: MethodHookParam) {
                     if (param.args.isEmpty()) return
                     val tv = param.thisObject as? TextView ?: return
-                    if (tv.javaClass.name != CLS_AIO) return
+                    val cls = tv.javaClass.name
+                    if (cls != CLS_AIO && cls != CLS_MDTV) return
 
                     val raw = param.args[0] as? CharSequence ?: return
                     if (raw is Spanned &&
@@ -34,31 +45,53 @@ class MainHook : IXposedHookLoadPackage {
                     ) {
                         return
                     }
-                    if (!MdRender.looksLikeMarkdown(raw)) return
 
-                    val styled = MdRender.render(tv, raw) ?: return
-                    rendered[tv] = styled
-                    param.args[0] = styled
-                    XposedBridge.log("$TAG before len=${raw.length}")
+                    if (cls == CLS_AIO) {
+                        if (!MdRender.looksLikeMarkdown(raw)) return
+                        val styled = MdRender.render(tv, raw) ?: return
+                        pending[tv] = styled
+                        param.args[0] = styled
+                        XposedBridge.log("$TAG aio-before len=${raw.length}")
+                    } else {
+                        pending[tv] = raw
+                        XposedBridge.log("$TAG md-raw ${raw.take(50).replace('\n', '/')}")
+                    }
                 }
 
                 override fun afterHookedMethod(param: MethodHookParam) {
                     val tv = param.thisObject as? TextView ?: return
-                    if (tv.javaClass.name != CLS_AIO) return
-                    val styled = rendered[tv] ?: return
-                    val t = tv.text ?: return
+                    val cls = tv.javaClass.name
+                    if (cls != CLS_AIO && cls != CLS_MDTV) return
 
+                    val t = tv.text ?: return
                     val hasMark = t is Spanned &&
                         t.getSpans(0, t.length, MdMark::class.java).isNotEmpty()
-                    XposedBridge.log("$TAG after hasMark=$hasMark spans=${spanCount(t)}")
                     if (hasMark) return
-                    if (t.toString() != styled.toString()) return
 
-                    try {
-                        tv.setText(styled, TextView.BufferType.SPANNABLE)
-                        XposedBridge.log("$TAG restored")
-                    } catch (ex: Throwable) {
-                        XposedBridge.log("$TAG restore failed: $ex")
+                    val src = pending[tv] ?: return
+
+                    if (cls == CLS_AIO) {
+                        if (t.toString() != src.toString()) return
+                        try {
+                            tv.setText(src, TextView.BufferType.SPANNABLE)
+                            XposedBridge.log("$TAG aio-restored")
+                        } catch (ex: Throwable) {
+                            XposedBridge.log("$TAG aio-restore failed: $ex")
+                        }
+                    } else {
+                        if (!MdRender.looksLikeMarkdown(src)) return
+                        val styled = MdRender.render(tv, src) ?: return
+                        try {
+                            val m = directSetText
+                            if (m != null) {
+                                m.invoke(tv, styled, TextView.BufferType.SPANNABLE)
+                            } else {
+                                tv.text = styled
+                            }
+                            XposedBridge.log("$TAG md-override len=${src.length}")
+                        } catch (ex: Throwable) {
+                            XposedBridge.log("$TAG md-override failed: $ex")
+                        }
                     }
                 }
             })
@@ -67,7 +100,4 @@ class MainHook : IXposedHookLoadPackage {
             XposedBridge.log("$TAG hook failed: $t")
         }
     }
-
-    private fun spanCount(t: CharSequence): Int =
-        if (t is Spanned) t.getSpans(0, t.length, Any::class.java).size else 0
 }
