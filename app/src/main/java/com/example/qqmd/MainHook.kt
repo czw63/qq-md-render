@@ -54,7 +54,7 @@ class MainHook : IXposedHookLoadPackage {
                         XposedBridge.log("$TAG aio-before len=${raw.length}")
                     } else {
                         pending[tv] = raw
-                        XposedBridge.log("$TAG md-raw ${raw.take(50).replace('\n', '/')}")
+                        XposedBridge.log("$TAG md-raw ${raw.toString().take(50).replace('\n', '/')}")
                     }
                 }
 
