@@ -73,6 +73,7 @@ object MdRender {
                 val spanned = md.toMarkdown(prepared.first)
                 val sb = if (spanned is SpannableStringBuilder) spanned else SpannableStringBuilder(spanned)
                 sb.setSpan(MdMark(), 0, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+                attachCodeClick(sb)
                 cache.put(key, SpannableStringBuilder(sb))
                 return sb
             }
@@ -92,6 +93,7 @@ object MdRender {
                 i++
             }
             sb.setSpan(MdMark(), 0, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            attachCodeClick(sb)
             cache.put(key, SpannableStringBuilder(sb))
             sb
         } catch (t: Throwable) {
@@ -141,6 +143,24 @@ object MdRender {
     private fun linkColor(fg: Int): Int {
         val lum = (Color.red(fg) * 299 + Color.green(fg) * 587 + Color.blue(fg) * 114) / 1000
         return if (lum > 140) Color.parseColor("#C62828") else Color.parseColor("#FF8A80")
+    }
+
+    private fun attachCodeClick(sb: Spannable) {
+        try {
+            val spans = sb.getSpans(0, sb.length, Any::class.java)
+            for (sp in spans) {
+                if (!sp.javaClass.name.endsWith("CodeBlockSpan")) continue
+                val st = sb.getSpanStart(sp)
+                val en = sb.getSpanEnd(sp)
+                if (st < 0 || en <= st) continue
+                val code = sb.subSequence(st, en).toString().trim('\n')
+                if (code.isEmpty()) continue
+                sb.setSpan(
+                    CodeClickSpan(code), st, en, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
+        } catch (ignored: Throwable) {
+        }
     }
 
     private fun isTableLine(s: String): Boolean {
