@@ -19,6 +19,9 @@ class MainHook : IXposedHookLoadPackage {
     private val pending: MutableMap<TextView, CharSequence> =
         Collections.synchronizedMap(WeakHashMap<TextView, CharSequence>())
 
+    @Volatile
+    private var mdtvProbed = false
+
     private val directSetText: Method? = try {
         TextView::class.java.getDeclaredMethod(
             "setText", CharSequence::class.java, TextView.BufferType::class.java
@@ -51,10 +54,12 @@ class MainHook : IXposedHookLoadPackage {
                         val styled = MdRender.render(tv, raw) ?: return
                         pending[tv] = styled
                         param.args[0] = styled
-                        XposedBridge.log("$TAG aio-before len=${raw.length}")
                     } else {
                         pending[tv] = raw
-                        XposedBridge.log("$TAG md-raw ${raw.toString().take(50).replace('\n', '/')}")
+                        if (!mdtvProbed) {
+                            mdtvProbed = true
+                            probe(tv)
+                        }
                     }
                 }
 
@@ -74,23 +79,15 @@ class MainHook : IXposedHookLoadPackage {
                         if (t.toString() != src.toString()) return
                         try {
                             tv.setText(src, TextView.BufferType.SPANNABLE)
-                            XposedBridge.log("$TAG aio-restored")
-                        } catch (ex: Throwable) {
-                            XposedBridge.log("$TAG aio-restore failed: $ex")
+                        } catch (ignored: Throwable) {
                         }
                     } else {
                         if (!MdRender.looksLikeMarkdown(src)) return
                         val styled = MdRender.render(tv, src) ?: return
                         try {
-                            val m = directSetText
-                            if (m != null) {
-                                m.invoke(tv, styled, TextView.BufferType.SPANNABLE)
-                            } else {
-                                tv.text = styled
-                            }
-                            XposedBridge.log("$TAG md-override len=${src.length}")
+                            directSetText?.invoke(tv, styled, TextView.BufferType.SPANNABLE)
                         } catch (ex: Throwable) {
-                            XposedBridge.log("$TAG md-override failed: $ex")
+                            XposedBridge.log("$TAG override failed: $ex")
                         }
                     }
                 }
@@ -100,4 +97,58 @@ class MainHook : IXposedHookLoadPackage {
             XposedBridge.log("$TAG hook failed: $t")
         }
     }
+
+    private fun probe(tv: TextView) {
+        val c = tv.javaClass
+        XposedBridge.log("$TAG probe class=${c.name} super=${c.superclass?.name}")
+
+        var k: Class<*>? = c
+        while (k != null && k != TextView::class.java) {
+            try {
+                for (f in k.declaredFields) {
+                    if (f.type != String::class.java && f.type != CharSequence::class.java) continue
+                    try {
+                        f.isAccessible = true
+                        val v = f.get(tv) as? CharSequence ?: continue
+                        if (v.length < 4 || v.length > 8000) continue
+                        if (!looksMd(v.toString())) continue
+                        XposedBridge.log("$TAG field ${f.name}=${v.toString().take(90).replace('\n', '/')}")
+                    } catch (ignored: Throwable) {
+                    }
+                }
+            } catch (ignored: Throwable) {
+            }
+            k = k.superclass
+        }
+
+        try {
+            for (m in c.declaredMethods) {
+                val hasText = m.parameterTypes.any {
+                    it == String::class.java || it == CharSequence::class.java
+                }
+                if (!hasText) continue
+                try {
+                    XposedBridge.hookMethod(m, object : XC_MethodHook() {
+                        override fun beforeHookedMethod(p: MethodHookParam) {
+                            val s = p.args.firstOrNull { it is CharSequence } as? CharSequence
+                                ?: return
+                            if (!looksMd(s.toString())) return
+                            XposedBridge.log(
+                                "$TAG method ${m.name} len=${s.length} " +
+                                    s.toString().take(80).replace('\n', '/')
+                            )
+                        }
+                    })
+                    XposedBridge.log("$TAG hooked ${m.name}(${m.parameterTypes.joinToString { it.simpleName }})")
+                } catch (ex: Throwable) {
+                    XposedBridge.log("$TAG hook ${m.name} failed: $ex")
+                }
+            }
+        } catch (t: Throwable) {
+            XposedBridge.log("$TAG methods probe failed: $t")
+        }
+    }
+
+    private fun looksMd(s: String): Boolean =
+        s.contains("**") || s.contains("```") || s.contains("~~") || s.contains("|")
 }
