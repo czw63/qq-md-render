@@ -21,7 +21,7 @@ class CodeClickSpan(private val code: String) : ClickableSpan() {
         CodeDialog.show(widget.context, code)
     }
 
-    override fun updateDrawState(ds: TextPaint?) {
+    override fun updateDrawState(ds: TextPaint) {
         // keep original style
     }
 }
