@@ -18,8 +18,12 @@ jobs:
       - name: accept android licenses
         run: yes | sdkmanager --licenses > /dev/null 2>&1 || true
       - name: build
-        run: gradle assembleDebug --no-daemon
+        run: gradle assembleRelease --no-daemon
+      - name: package
+        run: |
+          mkdir -p out
+          cp app/build/outputs/apk/release/app-release.apk out/qqmd-render-1.1.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: qqmd-probe
-          path: app/build/outputs/apk/debug/*.apk
+          name: qqmd-render
+          path: out/*.apk
