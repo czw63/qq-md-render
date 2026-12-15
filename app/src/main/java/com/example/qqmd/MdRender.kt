@@ -74,6 +74,7 @@ object MdRender {
                 val sb = if (spanned is SpannableStringBuilder) spanned else SpannableStringBuilder(spanned)
                 sb.setSpan(MdMark(), 0, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
                 attachCodeClick(sb)
+                replaceInlineCode(sb, fg)
                 cache.put(key, SpannableStringBuilder(sb))
                 return sb
             }
@@ -94,6 +95,7 @@ object MdRender {
             }
             sb.setSpan(MdMark(), 0, sb.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             attachCodeClick(sb)
+            replaceInlineCode(sb, fg)
             cache.put(key, SpannableStringBuilder(sb))
             sb
         } catch (t: Throwable) {
@@ -171,6 +173,48 @@ object MdRender {
             }
         } catch (ignored: Throwable) {
         }
+    }
+
+    /**
+     * Markwon draws inline code with a ReplacementSpan; QQ's AIOMsgTextView does not paint
+     * such spans, which leaves the text between backticks blank. Swap them for ordinary
+     * spans so the text renders like body text with a mono font and a faint background.
+     */
+    private fun replaceInlineCode(sb: Spannable, fg: Int) {
+        try {
+            val spans = sb.getSpans(0, sb.length, Any::class.java)
+            for (sp in spans) {
+                val name = sp.javaClass.name
+                if (!name.endsWith("CodeSpan")) continue
+                val st = sb.getSpanStart(sp)
+                val en = sb.getSpanEnd(sp)
+                if (st < 0 || en <= st) continue
+                sb.removeSpan(sp)
+                val bg = if (isLightColor(fg)) {
+                    Color.argb(0x1A, 0x00, 0x00, 0x00)
+                } else {
+                    Color.argb(0x26, 0xFF, 0xFF, 0xFF)
+                }
+                sb.setSpan(
+                    android.text.style.TypefaceSpan("monospace"), st, en,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+                sb.setSpan(
+                    android.text.style.BackgroundColorSpan(bg), st, en,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+                sb.setSpan(
+                    android.text.style.ForegroundColorSpan(fg), st, en,
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE
+                )
+            }
+        } catch (ignored: Throwable) {
+        }
+    }
+
+    private fun isLightColor(fg: Int): Boolean {
+        val lum = (Color.red(fg) * 299 + Color.green(fg) * 587 + Color.blue(fg) * 114) / 1000
+        return lum > 140
     }
 
     private fun isTableLine(s: String): Boolean {
