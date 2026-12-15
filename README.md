@@ -42,3 +42,14 @@ and uploads it as the `qqmd-probe` artifact.
 Only `AIOMsgTextView` (plain text messages) and `MarkdownTextView` (bot markdown
 messages) are touched. Everything else, including cards, images, files and
 system notices, is left alone.
+
+## Status
+
+- active, updated 2026-12-15
+- 1.3: inline code now renders. Markwon wraps it in `CodeSpan`, a
+  `ReplacementSpan` that QQ's `AIOMsgTextView` never paints, so backticked text
+  used to come out blank. Post-processing now swaps each `CodeSpan` for
+  `TypefaceSpan("monospace")` + `BackgroundColorSpan` + body-colored
+  `ForegroundColorSpan` (light/dark bubble aware).
+- Next: verify the inline-code tint on the dark bot bubble; keep an eye on any
+  other Markwon span that is a `ReplacementSpan` (tables already use bitmaps).
